@@ -28,6 +28,19 @@ export interface SummaryState {
 export type SummaryStage = "load_model" | "notes" | "summarize" | "title";
 export type SummaryMode = "never" | "manual" | "auto";
 
+export interface ClaudeStatus {
+  connected: boolean;
+  /** Claude Desktop's settings were found on this computer. */
+  claudeInstalled: boolean;
+}
+
+/** The Claude Desktop connection: Claude reads meetings and saves its summaries into Earshot. */
+export const claude = {
+  status: () => invoke<ClaudeStatus>("claude_status"),
+  connect: () => invoke<void>("connect_claude"),
+  disconnect: () => invoke<void>("disconnect_claude"),
+};
+
 export const summaries = {
   get: (id: number) => invoke<SummaryState>("get_summary", { id }),
   jobs: () => invoke<Job[]>("summary_jobs"),

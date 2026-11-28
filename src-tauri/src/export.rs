@@ -61,6 +61,8 @@ pub struct Doc<'a> {
     pub when: String,
     /// The meeting's summary (Markdown), if it has one.
     pub summary: Option<&'a str>,
+    /// Who wrote the summary, e.g. "Qwen3.5 9B" or "Qwen3.5 9B, edited by hand".
+    pub summary_by: Option<&'a str>,
 }
 
 impl Doc<'_> {
@@ -138,7 +140,11 @@ fn markdown(doc: &Doc<'_>) -> String {
     }
     out.push_str(&format!("{}\n\n", meta.join(" · ")));
     if let Some(summary) = doc.summary.map(str::trim).filter(|s| !s.is_empty()) {
-        out.push_str(&format!("## Summary\n\n{}\n\n", nest_headings(summary)));
+        out.push_str("## Summary\n\n");
+        if let Some(by) = doc.summary_by {
+            out.push_str(&format!("_Summary by {by}_\n\n"));
+        }
+        out.push_str(&format!("{}\n\n", nest_headings(summary)));
     }
     out.push_str("## Transcript\n\n");
     for u in doc.lines {
@@ -169,6 +175,9 @@ fn nest_headings(md: &str) -> String {
 fn text(doc: &Doc<'_>) -> String {
     let mut out = format!("{}\n{}\n\n", doc.title(), doc.when);
     if let Some(summary) = doc.summary.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(by) = doc.summary_by {
+            out.push_str(&format!("Summary by {by}\n\n"));
+        }
         out.push_str(&format!("{summary}\n\n---\n\n"));
     }
     for u in doc.lines {
@@ -292,6 +301,8 @@ struct JsonDoc<'a> {
     tags: &'a [String],
     /// Markdown.
     summary: Option<&'a str>,
+    /// Who wrote the summary.
+    summary_by: Option<&'a str>,
     utterances: Vec<JsonUtterance<'a>>,
 }
 
@@ -325,6 +336,7 @@ fn json(doc: &Doc<'_>) -> String {
         language: doc.meeting.language.as_deref(),
         tags: &doc.meeting.tags,
         summary: doc.summary,
+        summary_by: doc.summary.and(doc.summary_by),
         utterances: doc
             .lines
             .iter()
@@ -455,6 +467,7 @@ mod tests {
             me_name: "Sam",
             when: "Nov 25, 2026, 10:00".into(),
             summary: Some("## Decisions\n- Ship it."),
+            summary_by: Some("Qwen3.5 9B"),
         };
         let md = render(&doc, Format::Markdown);
         assert!(
@@ -463,7 +476,9 @@ mod tests {
         );
         assert!(md.contains("**[0:01] Dana:** Hello <team>.\n"));
         assert!(md.contains("**[1:02:05] Sam:** Thanks\n"));
-        assert!(md.contains("## Summary\n\n### Decisions\n- Ship it.\n\n## Transcript\n"));
+        assert!(md.contains(
+            "## Summary\n\n_Summary by Qwen3.5 9B_\n\n### Decisions\n- Ship it.\n\n## Transcript\n"
+        ));
         let txt = render(&doc, Format::Text);
         assert!(
             txt.contains("[0:01] Dana: Hello <team>.\n[1:02:05] Sam: Thanks\n"),
@@ -481,6 +496,7 @@ mod tests {
             me_name: "Sam",
             when: String::new(),
             summary: None,
+            summary_by: None,
         };
         let srt = render(&doc, Format::Srt);
         assert!(
@@ -513,6 +529,7 @@ mod tests {
             me_name: "Me",
             when: String::new(),
             summary: None,
+            summary_by: None,
         };
         let cues = cues(&doc);
         assert!(cues.len() >= 3);
@@ -543,6 +560,7 @@ mod tests {
             me_name: "Sam",
             when: String::new(),
             summary: None,
+            summary_by: None,
         };
         let v: serde_json::Value = serde_json::from_str(&render(&doc, Format::Json)).unwrap();
         assert_eq!(v["utterances"][0]["speaker"], "Dana");

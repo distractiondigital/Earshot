@@ -25,7 +25,7 @@ It works with any call app (Zoom, Teams, Meet, Discord, a phone on speaker) beca
 - **Transcription:** OpenAI's Whisper models, from Tiny to Large V3, with a recommendation for your hardware. Word-level timing, many languages, and GPU acceleration (NVIDIA, AMD, Intel or Apple) with an automatic fallback to the processor.
 - **Speakers:** everything from your mic is you; the meeting audio is split into its separate voices. Rename, merge and reassign speakers, and save a voice so Earshot suggests that person's name in future meetings.
 - **Review:** an audio player synced to the transcript. Click any word to hear it, correct the text in place, and mute either track. Search across every meeting, and export transcripts to Markdown, text, SRT, VTT or JSON, and audio as separate lossless tracks or a single mix (FLAC or MP3).
-- **Summaries:** a local AI model (Qwen) writes a summary, decisions, action items and open questions as soon as the transcript is ready. Choose from templates for general meetings, client calls, interviews, one-on-ones and brainstorms, or write your own. Untitled meetings get a short title automatically.
+- **Summaries:** a local AI model (Qwen) writes a summary, decisions, action items and open questions as soon as the transcript is ready. Choose from templates for general meetings, client calls, interviews, one-on-ones and brainstorms, or write your own. Untitled meetings get a short title automatically. Or turn on the Claude Desktop connection and ask Claude to summarize a meeting: it reads the transcript and saves its summary back into Earshot.
 - **Your files:** each meeting is a plain folder with its audio, a `meeting.json` holding the transcript, speakers and summary, and a readable `Transcript.md`. Put the recordings folder in Nextcloud, Google Drive, Dropbox, OneDrive or iCloud Drive and every computer running Earshot shows the same meetings, with edits and deletions carried across.
 - **Calm by design:** light and dark themes, keyboard shortcuts throughout, and a guided first run that downloads the right models for your computer.
 
@@ -35,7 +35,7 @@ It works with any call app (Zoom, Teams, Meet, Discord, a phone on speaker) beca
 
 ## Private by default
 
-- **Local.** Recording, transcription, speaker detection and summaries all run on your computer. Nothing is uploaded and nothing is processed in a data center.
+- **Local.** Recording, transcription, speaker detection and summaries all run on your computer. Nothing is uploaded and nothing is processed in a data center, unless you connect Claude Desktop and ask Claude about a meeting; then that meeting's transcript goes to Claude.
 - **No tracking.** No accounts, analytics or telemetry. Logs stay on your computer.
 - **Little internet use.** The only connections are model downloads you choose (from pinned sources with verified checksums) and a check for new versions of Earshot on GitHub, which you can turn off.
 - **Be considerate.** Recording laws differ by place. Let people know when you record them; Earshot can remind you.

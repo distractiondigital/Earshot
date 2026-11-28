@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { ipc } from "@/lib/ipc";
 import { useModels, type ModelView } from "@/lib/models";
-import { summaries, type SummaryMode, type Template } from "@/lib/summary";
+import { claude, summaries, type ClaudeStatus, type SummaryMode, type Template } from "@/lib/summary";
 import { ModelCard } from "@/screens/TranscriptionSettings";
 
 export function SummarySettings() {
@@ -22,6 +22,9 @@ export function SummarySettings() {
   const [editing, setEditing] = useState<Template | "new" | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [claudeStatus, setClaudeStatus] = useState<ClaudeStatus | null>(null);
+  const [claudeBusy, setClaudeBusy] = useState(false);
+  const [claudeNote, setClaudeNote] = useState<string | null>(null);
 
   const loadTemplates = useCallback(() => {
     summaries
@@ -38,7 +41,20 @@ export function SummarySettings() {
     ipc.getSetting("summary.mode").then((v) => v && setMode(v as SummaryMode));
     ipc.getSetting("summary.autoTitle").then((v) => setAutoTitle(v !== "false"));
     loadTemplates();
+    claude.status().then(setClaudeStatus).catch(() => {});
   }, [loadTemplates]);
+
+  const toggleClaude = (on: boolean) => {
+    setClaudeBusy(true);
+    (on ? claude.connect() : claude.disconnect())
+      .then(() => {
+        setError(null);
+        setClaudeNote(on ? "Connected. Quit and reopen Claude Desktop to start using it." : null);
+        return claude.status().then(setClaudeStatus);
+      })
+      .catch((e) => setError(String(e)))
+      .finally(() => setClaudeBusy(false));
+  };
 
   const save = (key: string, value: string) =>
     ipc
@@ -178,6 +194,33 @@ export function SummarySettings() {
           </ul>
         </>
       )}
+
+      <h3 className="mt-6 text-sm font-medium">Claude Desktop</h3>
+      <SettingsRow
+        label="Let Claude read meetings and save summaries"
+        hint={
+          <>
+            In Claude Desktop, ask something like &ldquo;Summarize my latest Earshot meeting and save it&rdquo;.
+            Claude reads the transcript and saves its summary here, marked with the model that wrote it. Transcripts
+            you ask about are sent to Claude.
+            {claudeStatus && !claudeStatus.claudeInstalled && !claudeStatus.connected && (
+              <span className="mt-1 block">Claude Desktop doesn&rsquo;t seem to be installed on this computer.</span>
+            )}
+            {claudeNote && (
+              <span className="mt-1 block text-foreground" role="status">
+                {claudeNote}
+              </span>
+            )}
+          </>
+        }
+      >
+        <Switch
+          checked={claudeStatus?.connected ?? false}
+          disabled={!claudeStatus || claudeBusy}
+          onCheckedChange={toggleClaude}
+          aria-label="Let Claude Desktop read meetings and save summaries"
+        />
+      </SettingsRow>
 
       {error && (
         <p className="mt-3 text-sm text-destructive" role="alert">

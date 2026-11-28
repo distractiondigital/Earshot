@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Claude Desktop connection (Settings → Summary): Claude can list meetings, read a transcript and save the summary it writes back into the meeting, marked with the Claude model that wrote it. Turning it off removes Earshot from Claude Desktop's settings.
+
+### Changed
+
+- Markdown and text exports, the JSON export and each meeting's `Transcript.md` name the model that wrote the summary, and note when it was edited by hand.
+
+### Fixed
+
+- A speaker who had any very short turn (under 0.4 s) got no voice, so "Remember this voice" said there wasn't enough clear speech even after long meetings. Running speaker separation again on an affected meeting restores it.
+
 ## 1.2.0
 
 ### Added

@@ -1,3 +1,4 @@
+mod claude;
 mod commands;
 mod db;
 mod export;
@@ -39,6 +40,11 @@ pub fn build_flavor() -> Option<&'static str> {
     }
 }
 
+/// The MCP server Claude Desktop runs (`earshot --mcp ...`); returns the exit code.
+pub fn serve_mcp(args: &[String]) -> i32 {
+    claude::serve_mcp(args)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -75,6 +81,8 @@ pub fn run() {
             app.manage(processor);
             let library = library::Library::start(app.handle());
             app.manage(library);
+            app.manage(claude::Bridge::default());
+            claude::Bridge::start_if_connected(app.handle());
             tray::build(app.handle())?;
             hotkey::register_saved(app.handle());
             // Speaker models arrived after some transcription models were downloaded (M3):
@@ -111,6 +119,9 @@ pub fn run() {
             commands::recover_meeting,
             commands::recordings_dir,
             commands::sync_library,
+            commands::claude_status,
+            commands::connect_claude,
+            commands::disconnect_claude,
             commands::choose_recordings_dir,
             commands::open_recordings_dir,
             commands::open_link,
@@ -159,6 +170,10 @@ pub fn run() {
 
     app.run(|app, event| {
         // Quitting (tray, OS shutdown, updater) finalizes an active recording first.
+        if let RunEvent::Exit = event {
+            // Claude's helper can't reach a closed app; don't leave it a stale port.
+            app.state::<claude::Bridge>().stop(app);
+        }
         if let RunEvent::ExitRequested { .. } = event {
             let recorder = app.state::<Recorder>();
             if recorder.is_active()

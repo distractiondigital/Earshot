@@ -223,10 +223,15 @@ pub fn embedding_spans(turns: &[SpeakerTurn]) -> Vec<(u32, u64, u64)> {
     let mut by_speaker: std::collections::BTreeMap<u32, Vec<(u64, u64)>> = Default::default();
     for (i, t) in turns.iter().enumerate() {
         // Cut away any part another speaker overlaps.
-        let mut pieces = vec![(
+        let (start, end) = (
             t.start_ms + EDGE_TRIM_MS,
             t.end_ms.saturating_sub(EDGE_TRIM_MS),
-        )];
+        );
+        // Turns shorter than the trim have nothing left (and `end - start` would underflow).
+        if end <= start {
+            continue;
+        }
+        let mut pieces = vec![(start, end)];
         for (j, o) in turns.iter().enumerate() {
             if i == j || o.speaker == t.speaker {
                 continue;
@@ -386,5 +391,12 @@ mod tests {
             spans.iter().filter(|s| s.0 == 1).collect::<Vec<_>>(),
             [&(1, 10_000, 11_800)]
         );
+    }
+
+    #[test]
+    fn a_very_short_turn_does_not_hide_the_rest() {
+        // Shorter than the edge trim on both sides: nothing is left of it.
+        let turns = [t(0, 300, 0), t(1_000, 5_000, 0)];
+        assert_eq!(embedding_spans(&turns), [(0, 1_200, 4_800)]);
     }
 }

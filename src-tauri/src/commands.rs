@@ -656,6 +656,16 @@ pub(crate) fn me_name(db: &Db) -> String {
 /// Saves the transcript as Markdown, text, SRT, VTT or JSON where the user chooses. `when` (the
 /// meeting's local date and time) and `date` (for the file name) come formatted from the page.
 /// Returns the saved path, or `None` if the dialog was cancelled.
+/// Who wrote a summary, for exports: the model's name, noting hand edits.
+fn summary_author(s: &crate::db::SummaryRow) -> String {
+    let model = crate::models::find(&s.model_id).map_or(s.model_id.as_str(), |m| m.name.as_str());
+    if s.edited {
+        format!("{model}, edited by hand")
+    } else {
+        model.to_owned()
+    }
+}
+
 #[tauri::command]
 pub async fn export_meeting(
     app: AppHandle,
@@ -671,6 +681,7 @@ pub async fn export_meeting(
         let meeting = db.meeting(id).map_err(err)?.ok_or("meeting not found")?;
         let lines = db.transcript(id).map_err(err)?;
         let summary = db.summary(id).map_err(err)?;
+        let summary_by = summary.as_ref().map(summary_author);
         let me = me_name(&db);
         let doc = crate::export::Doc {
             meeting: &meeting,
@@ -678,6 +689,7 @@ pub async fn export_meeting(
             me_name: &me,
             when: when.chars().take(100).collect(),
             summary: summary.as_ref().map(|s| s.markdown.as_str()),
+            summary_by: summary_by.as_deref(),
         };
         let content = crate::export::render(&doc, format);
         let date: String = date
@@ -839,6 +851,7 @@ pub(crate) fn readable_transcript(db: &Db, id: i64) -> Option<String> {
     let meeting = db.meeting(id).ok()??;
     let lines = db.transcript(id).ok()?;
     let summary = db.summary(id).ok()?;
+    let summary_by = summary.as_ref().map(summary_author);
     if lines.is_empty() && summary.is_none() {
         return None;
     }
@@ -856,6 +869,7 @@ pub(crate) fn readable_transcript(db: &Db, id: i64) -> Option<String> {
         me_name: &me,
         when,
         summary: summary.as_ref().map(|s| s.markdown.as_str()),
+        summary_by: summary_by.as_deref(),
     };
     Some(crate::export::render(&doc, crate::export::Format::Markdown))
 }
@@ -1009,4 +1023,22 @@ mod tests {
         );
         assert!(check_setting("recording.systemSource", Some("bogus")).is_err());
     }
+}
+
+/// Whether Claude Desktop is connected, and whether it's installed.
+#[tauri::command]
+pub fn claude_status(app: AppHandle) -> crate::claude::Status {
+    crate::claude::status(&app)
+}
+
+/// Lets Claude Desktop read meetings and save summaries (adds Earshot to Claude's settings).
+#[tauri::command]
+pub async fn connect_claude(app: AppHandle) -> Result<(), String> {
+    blocking(move || crate::claude::connect(&app)).await
+}
+
+/// Removes Earshot from Claude Desktop's settings and stops answering it.
+#[tauri::command]
+pub async fn disconnect_claude(app: AppHandle) -> Result<(), String> {
+    blocking(move || crate::claude::disconnect(&app)).await
 }

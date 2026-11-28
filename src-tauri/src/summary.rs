@@ -67,7 +67,7 @@ fn auto_title(db: &Db) -> bool {
 }
 
 /// The template to use: the one asked for, else the default setting, else the first.
-fn template(db: &Db, id: Option<i64>) -> Option<TemplateRow> {
+pub(crate) fn template(db: &Db, id: Option<i64>) -> Option<TemplateRow> {
     let default = db
         .get_setting(TEMPLATE_SETTING)
         .ok()
