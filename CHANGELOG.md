@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 ### Added
 
-- Claude Desktop connection (Settings → Summary): Claude can list meetings, read a transcript and save the summary it writes back into the meeting, marked with the Claude model that wrote it. Turning it off removes Earshot from Claude Desktop's settings. It stays off until turned on, listens only on this computer and only with a random token, can't delete anything, and won't replace a summary edited by hand unless the replacement is confirmed in Claude.
+- Claude Desktop connection (Settings → Summary): ask Claude in Claude Desktop to summarize a meeting, and it reads the transcript and saves its summary back into the meeting, marked with the Claude model that wrote it. Only meetings Claude is asked about are sent to Claude.
+- The connection is off until turned on, and turning it off removes Earshot from Claude Desktop's settings. It only accepts requests from this computer that carry a random token, can't delete anything, and won't replace a summary edited by hand unless that's confirmed in Claude.
 - "Restore previous" in a meeting's Summary tab brings back the summary that Regenerate or Claude replaced, including hand edits.
 
 ### Changed
