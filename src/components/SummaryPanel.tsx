@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Check, ChevronDown, Copy, Pencil, RotateCw, Sparkles, Square } from "lucide-react";
+import { Check, ChevronDown, Copy, Pencil, RotateCw, Sparkles, Square, Undo2 } from "lucide-react";
 // The Markdown renderer (react-markdown + remark-gfm) loads with the first summary shown.
 const Markdown = lazy(() => import("@/components/Markdown").then((m) => ({ default: m.Markdown })));
 import { Button } from "@/components/ui/button";
@@ -206,6 +206,22 @@ export function SummaryPanel({
           <Pencil aria-hidden />
           Edit
         </Button>
+        {summary.previousModelId != null && (
+          <Button
+            size="sm"
+            variant="ghost"
+            title={`Go back to the summary by ${modelName(summary.previousModelId)} that this one replaced`}
+            onClick={() =>
+              summaries
+                .restore(id)
+                .then(refresh)
+                .catch((e) => setError(String(e)))
+            }
+          >
+            <Undo2 aria-hidden />
+            Restore previous
+          </Button>
+        )}
         {(selected || ready.length > 0) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -217,7 +233,7 @@ export function SummaryPanel({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-                {summary.edited ? "Replaces your edits. Template:" : "Template:"}
+                {summary.edited ? "Replaces your edits (you can restore them). Template:" : "Template:"}
               </DropdownMenuLabel>
               {templates.map((t) => (
                 <DropdownMenuItem key={t.id} onSelect={() => run(t.id)}>

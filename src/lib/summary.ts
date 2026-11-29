@@ -18,6 +18,8 @@ export interface Summary {
   modelId: string;
   createdAt: number;
   edited: boolean;
+  /** Who wrote the summary this one replaced, when it can be restored. */
+  previousModelId: string | null;
 }
 
 export interface SummaryState {
@@ -48,6 +50,8 @@ export const summaries = {
     invoke<void>("summarize_meeting", { id, templateId, model }),
   cancel: (id: number) => invoke<void>("cancel_summary", { id }),
   edit: (id: number, markdown: string) => invoke<void>("edit_summary", { id, markdown }),
+  /** Go back to the summary the current one replaced (again to swap back). */
+  restore: (id: number) => invoke<void>("restore_summary", { id }),
   templates: () => invoke<Template[]>("list_templates"),
   saveTemplate: (t: { id: number | null; name: string; instructions: string; sections: string[] }) =>
     invoke<number>("save_template", t),

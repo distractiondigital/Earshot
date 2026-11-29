@@ -17,6 +17,7 @@ static MIGRATIONS: LazyLock<Migrations<'static>> = LazyLock::new(|| {
         M::up(include_str!("../migrations/0005_voice_profiles.sql")),
         M::up(include_str!("../migrations/0006_summaries.sql")),
         M::up(include_str!("../migrations/0007_library.sql")),
+        M::up(include_str!("../migrations/0008_previous_summary.sql")),
     ])
 });
 
@@ -1139,6 +1140,8 @@ pub struct SummaryRow {
     pub model_id: String,
     pub created_at: i64,
     pub edited: bool,
+    /// Who wrote the summary this one replaced, if it can be restored.
+    pub previous_model_id: Option<String>,
 }
 
 /// Built-in templates: (key, name, instructions, sections).
@@ -1361,7 +1364,8 @@ impl Db {
         Ok(self
             .conn()
             .query_row(
-                "SELECT markdown, template_id, template_name, model_id, created_at, edited
+                "SELECT markdown, template_id, template_name, model_id, created_at, edited,
+                        CASE WHEN prev_markdown IS NOT NULL THEN prev_model_id END
                  FROM summaries WHERE meeting_id = ?1",
                 [meeting_id],
                 |r| {
@@ -1372,13 +1376,15 @@ impl Db {
                         model_id: r.get(3)?,
                         created_at: r.get(4)?,
                         edited: r.get(5)?,
+                        previous_model_id: r.get(6)?,
                     })
                 },
             )
             .optional()?)
     }
 
-    /// Stores a freshly written summary, replacing the meeting's previous one.
+    /// Stores a freshly written summary, replacing the meeting's current one (which is kept as the
+    /// previous summary, so it can be restored).
     pub fn save_summary(
         &self,
         meeting_id: i64,
@@ -1391,7 +1397,11 @@ impl Db {
             "INSERT INTO summaries (meeting_id, template_id, template_name, model_id, markdown,
                                     created_at, updated_at, edited)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, 0)
-             ON CONFLICT (meeting_id) DO UPDATE SET template_id = ?2, template_name = ?3,
+             ON CONFLICT (meeting_id) DO UPDATE SET
+                 prev_markdown = markdown, prev_template_id = template_id,
+                 prev_template_name = template_name, prev_model_id = model_id,
+                 prev_created_at = created_at, prev_updated_at = updated_at, prev_edited = edited,
+                 template_id = ?2, template_name = ?3,
                  model_id = ?4, markdown = ?5, created_at = ?6, updated_at = ?6, edited = 0",
             params![
                 meeting_id,
@@ -1413,6 +1423,29 @@ impl Db {
         )?;
         if n == 0 {
             return Err(DbError::Invalid("this meeting has no summary"));
+        }
+        Ok(())
+    }
+
+    /// Swaps the summary with the one it replaced (restoring again swaps them back).
+    pub fn restore_previous_summary(&self, meeting_id: i64) -> Result<(), DbError> {
+        // Every right-hand side reads the row as it was, so this swaps the two.
+        let n = self.conn().execute(
+            "UPDATE summaries SET
+                 markdown = prev_markdown, prev_markdown = markdown,
+                 template_id = CASE WHEN prev_template_id IN (SELECT id FROM templates)
+                                    THEN prev_template_id END,
+                 prev_template_id = template_id,
+                 template_name = prev_template_name, prev_template_name = template_name,
+                 model_id = prev_model_id, prev_model_id = model_id,
+                 created_at = prev_created_at, prev_created_at = created_at,
+                 updated_at = ?2, prev_updated_at = updated_at,
+                 edited = prev_edited, prev_edited = edited
+             WHERE meeting_id = ?1 AND prev_markdown IS NOT NULL",
+            params![meeting_id, now_ms()],
+        )?;
+        if n == 0 {
+            return Err(DbError::Invalid("there's no earlier summary to go back to"));
         }
         Ok(())
     }
@@ -2438,6 +2471,17 @@ mod tests {
             ("## Summary\nTwo.", "qwen3.5-9b", false)
         );
         assert_eq!(s.template_name, "General meeting");
+        // The replaced (hand-edited) summary can be restored, and restoring again swaps back.
+        assert_eq!(s.previous_model_id.as_deref(), Some("qwen3.5-4b"));
+        db.restore_previous_summary(m).unwrap();
+        let s = db.summary(m).unwrap().unwrap();
+        assert_eq!(
+            (s.markdown.as_str(), s.model_id.as_str(), s.edited),
+            ("## Summary\nEdited.", "qwen3.5-4b", true)
+        );
+        assert_eq!(s.previous_model_id.as_deref(), Some("qwen3.5-9b"));
+        db.restore_previous_summary(m).unwrap();
+        assert_eq!(db.summary(m).unwrap().unwrap().markdown, "## Summary\nTwo.");
 
         // Untitled -> generated title, which a later one may replace.
         assert!(db.title_is_open(m).unwrap());
@@ -2462,7 +2506,7 @@ mod tests {
     #[test]
     fn migrates_to_latest() {
         let db = Db::open_in_memory().unwrap();
-        assert_eq!(db.schema_version().unwrap(), 7);
+        assert_eq!(db.schema_version().unwrap(), 8);
     }
 
     #[test]

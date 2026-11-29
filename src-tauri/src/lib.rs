@@ -160,6 +160,7 @@ pub fn run() {
             commands::summarize_meeting,
             commands::cancel_summary,
             commands::edit_summary,
+            commands::restore_summary,
             commands::list_templates,
             commands::save_template,
             commands::delete_template,

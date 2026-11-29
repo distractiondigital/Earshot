@@ -511,6 +511,16 @@ pub fn edit_summary(app: AppHandle, id: i64, markdown: String) -> Result<(), Str
     Ok(())
 }
 
+/// Goes back to the summary the current one replaced (again to swap back).
+#[tauri::command]
+pub fn restore_summary(app: AppHandle, id: i64) -> Result<(), String> {
+    app.state::<Db>()
+        .restore_previous_summary(id)
+        .map_err(err)?;
+    let _ = app.emit(crate::summary::EVENT_CHANGED, id);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn list_templates(db: State<'_, Db>) -> Result<Vec<crate::db::TemplateRow>, String> {
     db.templates().map_err(err)
