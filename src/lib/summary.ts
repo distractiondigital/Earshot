@@ -52,6 +52,8 @@ export const summaries = {
   edit: (id: number, markdown: string) => invoke<void>("edit_summary", { id, markdown }),
   /** Go back to the summary the current one replaced (again to swap back). */
   restore: (id: number) => invoke<void>("restore_summary", { id }),
+  /** Saves the text on the clipboard as the summary (the one it replaces can be restored). */
+  paste: (id: number) => invoke<void>("paste_summary", { id }),
   templates: () => invoke<Template[]>("list_templates"),
   saveTemplate: (t: { id: number | null; name: string; instructions: string; sections: string[] }) =>
     invoke<number>("save_template", t),

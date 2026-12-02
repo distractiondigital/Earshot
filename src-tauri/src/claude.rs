@@ -258,6 +258,7 @@ fn list_meetings(db: &Db, args: &Value) -> Result<String, String> {
         }
         let summary = db.summary(m.id).map_err(|e| e.to_string())?;
         line.push_str(&match (&summary, m.status.as_str()) {
+            (Some(s), _) if s.model_id == crate::summary::PASTED => " · pasted summary".to_owned(),
             (Some(s), _) => format!(" · summary by {}", model_name(&s.model_id)),
             (None, "ready") => " · no summary yet".to_owned(),
             (None, "processing" | "queued") => " · still being transcribed".to_owned(),

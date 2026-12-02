@@ -1,5 +1,49 @@
+import { Mic, Volume2 } from "lucide-react";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Sources, SystemSource } from "@/lib/recorder";
+
+/** Mic picker value for the system default device ("" in the saved setting). */
+export const DEFAULT_MIC = "__default__";
+
+/** Picker for the microphone track: the system default or one input device. */
+export function MicSelect({
+  value,
+  onChange,
+  sources,
+  onOpen,
+  className = "w-64",
+}: {
+  /** A device id, or DEFAULT_MIC. */
+  value: string;
+  onChange: (id: string) => void;
+  sources: Sources | null;
+  onOpen?: () => void;
+  className?: string;
+}) {
+  const mics = sources?.inputDevices ?? [];
+  return (
+    <Select value={value} onValueChange={onChange} onOpenChange={(o) => o && onOpen?.()}>
+      <SelectTrigger className={className} aria-label="Microphone">
+        <span className="flex min-w-0 items-center gap-2">
+          <Mic aria-hidden className="text-muted-foreground" />
+          <SelectValue />
+        </span>
+      </SelectTrigger>
+      <SelectContent position="popper" align="start">
+        <SelectItem value={DEFAULT_MIC}>Default microphone</SelectItem>
+        {/* Keep the saved choice visible while it's unplugged or the list is still loading. */}
+        {value !== DEFAULT_MIC && !mics.some((d) => d.id === value) && (
+          <SelectItem value={value}>{sources ? "Saved microphone (not connected)" : "Saved microphone"}</SelectItem>
+        )}
+        {mics.map((d) => (
+          <SelectItem key={d.id} value={d.id}>
+            {d.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
 
 /** Parses the saved default: "all" / "none" / JSON SystemSource. */
 export function parseSavedSource(v: string | null): SystemSource {
@@ -41,12 +85,15 @@ export function SourceSelect({
   sources,
   onOpen,
   className = "w-64",
+  icon = false,
 }: {
   value: SystemSource;
   onChange: (s: SystemSource) => void;
   sources: Sources | null;
   onOpen?: () => void;
   className?: string;
+  /** Show a speaker icon in the button (next to a mic picker). */
+  icon?: boolean;
 }) {
   const outputs = sources?.outputDevices ?? [];
   const inputs = sources?.inputDevices ?? [];
@@ -77,11 +124,14 @@ export function SourceSelect({
   return (
     <Select value={current} onValueChange={(k) => onChange(fromKey(k))} onOpenChange={(o) => o && onOpen?.()}>
       <SelectTrigger className={className} aria-label="Meeting audio source">
-        <SelectValue />
+        <span className="flex min-w-0 items-center gap-2">
+          {icon && <Volume2 aria-hidden className="text-muted-foreground" />}
+          <SelectValue />
+        </span>
       </SelectTrigger>
       {/* Opens below the button: the lists refresh while open (devices come and go), which would make
           the default item-aligned menu jump. */}
-      <SelectContent position="popper">
+      <SelectContent position="popper" align="start">
         <SelectItem value="all">Default system audio</SelectItem>
         <SelectItem value="none">Microphone only</SelectItem>
         {missing && "name" in value && (

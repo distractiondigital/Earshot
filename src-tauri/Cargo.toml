@@ -39,6 +39,8 @@ sha2 = "=0.11.1"
 chrono = { version = "=0.4.45", default-features = false, features = ["clock"] }
 uuid = { version = "=1.29.3", features = ["v4"] }
 sysinfo = { version = "=0.40.4", default-features = false, features = ["system"] }
+# Reading the clipboard for "Paste summary" (the webview would ask for permission each time).
+arboard = { version = "=3.7.0", default-features = false }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "=2.14.1"

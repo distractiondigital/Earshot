@@ -24,6 +24,8 @@ pub const EVENT_TOKEN: &str = "summary://token";
 pub const EVENT_PROGRESS: &str = "summary://progress";
 /// A meeting's summary, title or summary job changed (payload: meeting id).
 pub const EVENT_CHANGED: &str = "summary://changed";
+/// Model id stored with a summary pasted in from the clipboard (its author is unknown).
+pub const PASTED: &str = "pasted";
 
 /// "never", "manual" (on demand) or "auto" (after processing).
 pub const MODE_SETTING: &str = "summary.mode";

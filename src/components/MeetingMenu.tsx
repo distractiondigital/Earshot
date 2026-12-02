@@ -75,6 +75,17 @@ export function MeetingMenu({
                   {label}
                 </DropdownMenuItem>
               ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={() =>
+                  api
+                    .copyMarkdown(m.id, m.startedAt)
+                    .then(() => onDone("Copied the summary and transcript to the clipboard"))
+                    .catch((e) => onError(String(e)))
+                }
+              >
+                Copy to clipboard
+              </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>

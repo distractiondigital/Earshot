@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Check, ChevronDown, Copy, Pencil, RotateCw, Sparkles, Square, Undo2 } from "lucide-react";
+import { Check, ChevronDown, ClipboardPaste, Copy, Pencil, RotateCw, Sparkles, Square, Undo2 } from "lucide-react";
 // The Markdown renderer (react-markdown + remark-gfm) loads with the first summary shown.
 const Markdown = lazy(() => import("@/components/Markdown").then((m) => ({ default: m.Markdown })));
 import { Button } from "@/components/ui/button";
@@ -54,7 +54,22 @@ export function SummaryPanel({
   const job = state?.job;
   const running = job?.status === "running" || job?.status === "queued";
   const summary = state?.summary ?? null;
-  const modelName = (mid: string) => info?.models.find((m) => m.id === mid)?.name ?? mid;
+  const modelName = (mid: string) =>
+    mid === "pasted" ? "Pasted" : (info?.models.find((m) => m.id === mid)?.name ?? mid);
+
+  const paste = () => {
+    setError(null);
+    summaries
+      .paste(id)
+      .then(refresh)
+      .catch((e) => setError(String(e)));
+  };
+  const pasteButton = (
+    <Button size="sm" variant="ghost" title="Use the text on the clipboard as this meeting's summary" onClick={paste}>
+      <ClipboardPaste aria-hidden />
+      Paste
+    </Button>
+  );
 
   const run = (tid: number | null, model: string | null = null) => {
     setError(null);
@@ -105,9 +120,17 @@ export function SummaryPanel({
           Summaries are written on this computer by a local AI model. Nothing is uploaded. Download a summary model to
           get started.
         </p>
-        <Button size="sm" variant="outline" className="mt-3" onClick={onOpenSettings}>
-          Open Summary settings
-        </Button>
+        {problem && (
+          <p className="mt-2 text-destructive" role="alert">
+            {problem}
+          </p>
+        )}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={onOpenSettings}>
+            Open Summary settings
+          </Button>
+          {hasTranscript && pasteButton}
+        </div>
       </div>
     );
   }
@@ -139,6 +162,7 @@ export function SummaryPanel({
               {problem ? "Try again" : "Summarize"}
             </Button>
             {selected && <span className="text-xs text-muted-foreground">with {selected.name}</span>}
+            {pasteButton}
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">The summary can be written once there's a transcript.</p>
@@ -206,6 +230,7 @@ export function SummaryPanel({
           <Pencil aria-hidden />
           Edit
         </Button>
+        {pasteButton}
         {summary.previousModelId != null && (
           <Button
             size="sm"

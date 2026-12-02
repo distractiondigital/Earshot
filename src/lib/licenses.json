@@ -126,6 +126,13 @@
   "source": "Rust"
  },
  {
+  "name": "arboard",
+  "version": "3.7.0",
+  "license": "MIT OR Apache-2.0",
+  "url": "https://github.com/1Password/arboard",
+  "source": "Rust"
+ },
+ {
   "name": "atomic-waker",
   "version": "1.1.2",
   "license": "Apache-2.0 OR MIT",
@@ -347,6 +354,13 @@
   "version": "0.5.2",
   "license": "MIT OR Apache-2.0",
   "url": "https://github.com/RustCrypto/traits",
+  "source": "Rust"
+ },
+ {
+  "name": "clipboard-win",
+  "version": "5.4.3",
+  "license": "BSL-1.0",
+  "url": "https://github.com/DoumanAsh/clipboard-win",
   "source": "Rust"
  },
  {
@@ -718,6 +732,13 @@
   "version": "0.3.15",
   "license": "MIT OR Apache-2.0",
   "url": "https://github.com/lambda-fairy/rust-errno",
+  "source": "Rust"
+ },
+ {
+  "name": "error-code",
+  "version": "3.4.0",
+  "license": "BSL-1.0",
+  "url": "https://github.com/DoumanAsh/error-code",
   "source": "Rust"
  },
  {

@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SearchResults } from "@/components/SearchResults";
 import { Welcome } from "@/components/Welcome";
-import { parseSavedSource, SourceSelect } from "@/components/SourceSelect";
+import { DEFAULT_MIC, MicSelect, parseSavedSource, SourceSelect } from "@/components/SourceSelect";
 import { processing, useModels, useProcessing, type Job } from "@/lib/models";
 import { FOCUS_SEARCH } from "@/lib/events";
 import { ipc } from "@/lib/ipc";
@@ -254,6 +254,7 @@ function RecordControls({
 }) {
   const [sources, setSources] = useState<Sources | null>(null);
   const [source, setSource] = useState<SystemSource>({ kind: "all" });
+  const [mic, setMic] = useState(DEFAULT_MIC);
   const [starting, setStarting] = useState(false);
 
   const loadSources = useCallback(() => {
@@ -263,12 +264,14 @@ function RecordControls({
   useEffect(() => {
     loadSources();
     ipc.getSetting("recording.systemSource").then((v) => setSource(parseSavedSource(v)));
+    ipc.getSetting("recording.micDevice").then((v) => setMic(v || DEFAULT_MIC));
   }, [loadSources]);
 
   const start = async () => {
     setStarting(true);
     try {
-      await recorder.start({ system: source });
+      // "" is the default microphone (an omitted one would fall back to the saved setting).
+      await recorder.start({ micDevice: mic === DEFAULT_MIC ? "" : mic, system: source });
     } catch (e) {
       onError(String(e));
     } finally {
@@ -279,19 +282,17 @@ function RecordControls({
   return (
     <div className={compact ? "mt-6 flex items-center gap-3" : "flex flex-1 flex-col items-center justify-center gap-6"}>
       {!compact && welcome}
-      <div className={compact ? "flex items-center gap-2" : "flex w-full max-w-lg items-center gap-2 pl-8"}>
+      <div className="flex items-center gap-2">
         <Button size="lg" onClick={start} disabled={starting}>
           <Circle className="fill-current text-red-500" aria-hidden />
           Record
         </Button>
-        <SourceSelect value={source} onChange={setSource} sources={sources} onOpen={loadSources} />
+        <MicSelect value={mic} onChange={setMic} sources={sources} onOpen={loadSources} className="w-56" />
+        <SourceSelect value={source} onChange={setSource} sources={sources} onOpen={loadSources} className="w-56" icon />
       </div>
     </div>
   );
 }
-
-/** Mic picker value for the system default device. */
-const DEFAULT_MIC = "__default__";
 
 function RecordingCard() {
   const state = useRecorderState();

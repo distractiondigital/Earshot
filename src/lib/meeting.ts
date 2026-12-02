@@ -83,6 +83,9 @@ export const meeting = {
   search: (query: string) => invoke<SearchHit[]>("search_transcripts", { query }),
   exportTranscript: (id: number, format: ExportFormat, startedAt: number) =>
     invoke<string | null>("export_meeting", { id, format, ...exportDates(startedAt) }),
+  /** Copies the summary and transcript to the clipboard as Markdown. */
+  copyMarkdown: (id: number, startedAt: number) =>
+    invoke<void>("copy_meeting", { id, when: exportDates(startedAt).when }),
   exportAudio: (id: number, kind: AudioExport, startedAt: number) =>
     invoke<string | null>("export_audio", { id, kind, date: exportDates(startedAt).date }),
   remove: (id: number) => invoke<void>("delete_meeting", { id }),

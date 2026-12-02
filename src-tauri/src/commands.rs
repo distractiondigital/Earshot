@@ -511,6 +511,30 @@ pub fn edit_summary(app: AppHandle, id: i64, markdown: String) -> Result<(), Str
     Ok(())
 }
 
+/// Saves the text on the clipboard as the meeting's summary (written elsewhere, e.g. in a chat
+/// app). The summary it replaces can be restored.
+#[tauri::command]
+pub fn paste_summary(app: AppHandle, id: i64) -> Result<(), String> {
+    let text = arboard::Clipboard::new()
+        .and_then(|mut c| c.get_text())
+        .map_err(|_| "There's no text on the clipboard to paste.".to_owned())?;
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("There's no text on the clipboard to paste.".into());
+    }
+    if text.len() > 200_000 {
+        return Err("The text on the clipboard is too long for a summary.".into());
+    }
+    let db = app.state::<Db>();
+    db.meeting(id).map_err(err)?.ok_or("meeting not found")?;
+    let current = db.summary(id).map_err(err)?.and_then(|s| s.template_id);
+    let template = crate::summary::template(&db, current).ok_or("there's no summary template")?;
+    db.save_summary(id, &template, crate::summary::PASTED, text)
+        .map_err(err)?;
+    let _ = app.emit(crate::summary::EVENT_CHANGED, id);
+    Ok(())
+}
+
 /// Goes back to the summary the current one replaced (again to swap back).
 #[tauri::command]
 pub fn restore_summary(app: AppHandle, id: i64) -> Result<(), String> {
@@ -663,19 +687,57 @@ pub(crate) fn me_name(db: &Db) -> String {
         .unwrap_or_else(|| "Me".to_owned())
 }
 
-/// Saves the transcript as Markdown, text, SRT, VTT or JSON where the user chooses. `when` (the
-/// meeting's local date and time) and `date` (for the file name) come formatted from the page.
-/// Returns the saved path, or `None` if the dialog was cancelled.
-/// Who wrote a summary, for exports: the model's name, noting hand edits.
-fn summary_author(s: &crate::db::SummaryRow) -> String {
+/// Who wrote a summary, for exports: the model's name, noting hand edits. `None` for a summary
+/// pasted in from elsewhere, whose author Earshot doesn't know.
+fn summary_author(s: &crate::db::SummaryRow) -> Option<String> {
+    if s.model_id == crate::summary::PASTED {
+        return None;
+    }
     let model = crate::models::find(&s.model_id).map_or(s.model_id.as_str(), |m| m.name.as_str());
-    if s.edited {
+    Some(if s.edited {
         format!("{model}, edited by hand")
     } else {
         model.to_owned()
-    }
+    })
 }
 
+/// A meeting rendered in an export format. `when` is the meeting's local date and time.
+fn render_export(
+    db: &Db,
+    id: i64,
+    format: crate::export::Format,
+    when: &str,
+) -> Result<(crate::db::MeetingRow, String), String> {
+    let meeting = db.meeting(id).map_err(err)?.ok_or("meeting not found")?;
+    let lines = db.transcript(id).map_err(err)?;
+    let summary = db.summary(id).map_err(err)?;
+    let summary_by = summary.as_ref().and_then(summary_author);
+    let me = me_name(db);
+    let doc = crate::export::Doc {
+        meeting: &meeting,
+        lines: &lines,
+        me_name: &me,
+        when: when.chars().take(100).collect(),
+        summary: summary.as_ref().map(|s| s.markdown.as_str()),
+        summary_by: summary_by.as_deref(),
+    };
+    let content = crate::export::render(&doc, format);
+    Ok((meeting, content))
+}
+
+/// Puts the meeting (summary and transcript, as Markdown) on the clipboard. Done here rather than
+/// in the page, where the webview only allows clipboard writes straight after a click.
+#[tauri::command]
+pub fn copy_meeting(db: State<'_, Db>, id: i64, when: String) -> Result<(), String> {
+    let (_, text) = render_export(&db, id, crate::export::Format::Markdown, &when)?;
+    arboard::Clipboard::new()
+        .and_then(|mut c| c.set_text(text))
+        .map_err(|e| format!("Couldn't copy to the clipboard: {e}"))
+}
+
+/// Saves the transcript as Markdown, text, SRT, VTT or JSON where the user chooses. `when` (the
+/// meeting's local date and time) and `date` (for the file name) come formatted from the page.
+/// Returns the saved path, or `None` if the dialog was cancelled.
 #[tauri::command]
 pub async fn export_meeting(
     app: AppHandle,
@@ -688,20 +750,7 @@ pub async fn export_meeting(
     let format = crate::export::Format::parse(&format).ok_or("unknown export format")?;
     blocking(move || {
         let db = app.state::<Db>();
-        let meeting = db.meeting(id).map_err(err)?.ok_or("meeting not found")?;
-        let lines = db.transcript(id).map_err(err)?;
-        let summary = db.summary(id).map_err(err)?;
-        let summary_by = summary.as_ref().map(summary_author);
-        let me = me_name(&db);
-        let doc = crate::export::Doc {
-            meeting: &meeting,
-            lines: &lines,
-            me_name: &me,
-            when: when.chars().take(100).collect(),
-            summary: summary.as_ref().map(|s| s.markdown.as_str()),
-            summary_by: summary_by.as_deref(),
-        };
-        let content = crate::export::render(&doc, format);
+        let (meeting, content) = render_export(&db, id, format, &when)?;
         let date: String = date
             .chars()
             .filter(|c| c.is_ascii_digit() || *c == '-')
@@ -861,7 +910,7 @@ pub(crate) fn readable_transcript(db: &Db, id: i64) -> Option<String> {
     let meeting = db.meeting(id).ok()??;
     let lines = db.transcript(id).ok()?;
     let summary = db.summary(id).ok()?;
-    let summary_by = summary.as_ref().map(summary_author);
+    let summary_by = summary.as_ref().and_then(summary_author);
     if lines.is_empty() && summary.is_none() {
         return None;
     }

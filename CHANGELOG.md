@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- "Copy to clipboard" under Export transcript copies the meeting's summary and transcript as Markdown, ready to paste into any app.
+- "Paste" in a meeting's Summary tab saves the text on the clipboard as its summary, for one written in another app. The summary it replaces can be restored.
+
+### Changed
+
+- The record bar has a microphone picker next to the meeting audio picker, so both can be chosen before recording.
+
 ## 1.3.0
 
 ### Added
