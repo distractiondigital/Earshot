@@ -297,7 +297,8 @@ function RecordControls({
 function RecordingCard() {
   const state = useRecorderState();
   const levels = useLevels();
-  const alert = silenceMessage(useSilence());
+  const silence = useSilence();
+  const alert = silenceMessage(silence);
   const paused = state.status === "paused";
   const [sources, setSources] = useState<Sources | null>(null);
   const [switching, setSwitching] = useState(false);
@@ -376,14 +377,25 @@ function RecordingCard() {
           <span>{state.systemSource ?? "Not recorded"}</span>
         )}
       </div>
-      {alert && (
-        <div role="alert" className="mt-3 flex items-start gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-sm">
-          <MicOff aria-hidden className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-          <p>
-            {alert}. If it's muted or the wrong device, pick another above; the recording continues
-            without a break.
-          </p>
+      {alert && silence.talkingPaused ? (
+        <div role="alert" className="mt-3 flex items-center gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-sm">
+          <Pause aria-hidden className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <p className="flex-1">{alert}. Nothing is recorded until you resume.</p>
+          <Button size="sm" variant="outline" onClick={() => recorder.pause(false)}>
+            <Play aria-hidden />
+            Resume
+          </Button>
         </div>
+      ) : (
+        alert && (
+          <div role="alert" className="mt-3 flex items-start gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-sm">
+            <MicOff aria-hidden className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <p>
+              {alert}. If it's muted or the wrong device, pick another above; the recording continues
+              without a break.
+            </p>
+          </div>
+        )
       )}
       {switchError && (
         <p className="mt-3 text-sm text-destructive" role="alert">

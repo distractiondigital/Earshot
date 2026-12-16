@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- While a recording is paused, talking into the mic brings up a reminder that the recording is paused, with a Resume button, in the floating recorder and the meeting list.
+
 ## 1.4.0
 
 ### Added

@@ -42,6 +42,12 @@ pub const QUICK_CONTINUE_WINDOW: Duration = Duration::from_secs(15 * 60);
 const SILENCE_ALERT_AFTER: Duration = Duration::from_secs(15);
 /// Meter value (0–1 over -60..0 dBFS) below which a track counts as silent: about -54 dBFS.
 const SILENT_LEVEL: f32 = 0.1;
+/// Meter value the mic must reach while paused to count as someone talking: about -33 dBFS,
+/// well above room noise.
+const TALKING_LEVEL: f32 = 0.45;
+/// How much talking (net of quiet, which counts half against it) while paused before the
+/// "recording is paused" reminder shows.
+const TALKING_ALERT_AFTER: Duration = Duration::from_millis(1500);
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -71,11 +77,14 @@ pub struct RecorderState {
     pub silence: Silence,
 }
 
-/// Tracks that have stayed silent since their source started (see [`SILENCE_ALERT_AFTER`]).
+/// Tracks that have stayed silent since their source started (see [`SILENCE_ALERT_AFTER`]), and
+/// whether someone is talking into the mic while the recording is paused.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Silence {
     pub mic: bool,
     pub system: bool,
+    pub talking_paused: bool,
 }
 
 /// Watches one track for silence after its source starts.
@@ -85,6 +94,10 @@ struct SilenceWatch {
     since: Duration,
     heard: bool,
     alerted: bool,
+    /// Talking heard while paused, net of quiet (see [`TALKING_ALERT_AFTER`]).
+    talk: Duration,
+    /// The "you're talking but paused" reminder is showing; cleared on resume.
+    talking_paused: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -658,7 +671,39 @@ fn silence_of(tracks: &[LiveTrack]) -> Silence {
     Silence {
         mic: alerted("mic"),
         system: alerted("system"),
+        talking_paused: tracks.iter().any(|t| {
+            t.kind == "mic"
+                && t.capture.is_some()
+                && t.watch
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .talking_paused
+        }),
     }
+}
+
+/// Updates the mic's talking-while-paused watch with what it hears; true when the reminder
+/// changes. Once shown it stays until the recording resumes (see [`resume_watch`]).
+fn update_paused_watch(w: &mut SilenceWatch, heard: f32, tick: Duration) -> bool {
+    if w.talking_paused {
+        return false;
+    }
+    if heard >= TALKING_LEVEL {
+        w.talk += tick;
+    } else {
+        w.talk = w.talk.saturating_sub(tick / 2);
+    }
+    if w.talk >= TALKING_ALERT_AFTER {
+        w.talking_paused = true;
+        return true;
+    }
+    false
+}
+
+/// Clears the talking-while-paused state when recording runs; true when the reminder was showing.
+fn resume_watch(w: &mut SilenceWatch) -> bool {
+    w.talk = Duration::ZERO;
+    std::mem::take(&mut w.talking_paused)
 }
 
 /// Updates a track's silence watch with its current meter value; true when the alert changes.
@@ -703,6 +748,38 @@ mod silence_tests {
             !update_watch(&mut w, 0.0, 90 * S),
             "once heard, quiet is normal"
         );
+    }
+
+    #[test]
+    fn talking_while_paused_reminds_until_resumed() {
+        let tick = Duration::from_millis(100);
+        let mut w = SilenceWatch::default();
+        // Room noise and a short cough don't count.
+        for _ in 0..100 {
+            assert!(!update_paused_watch(&mut w, 0.2, tick));
+        }
+        for _ in 0..5 {
+            assert!(!update_paused_watch(&mut w, 0.6, tick));
+        }
+        for _ in 0..20 {
+            assert!(!update_paused_watch(&mut w, 0.0, tick));
+        }
+        assert_eq!(w.talk, Duration::ZERO);
+        // Speech with gaps: about two seconds of talking in three.
+        let mut shown = false;
+        for i in 0..60 {
+            if update_paused_watch(&mut w, if i % 3 == 2 { 0.1 } else { 0.6 }, tick) {
+                shown = true;
+                break;
+            }
+        }
+        assert!(shown && w.talking_paused);
+        // It stays through quiet, and clears once recording resumes.
+        assert!(!update_paused_watch(&mut w, 0.0, 100 * tick));
+        assert!(w.talking_paused);
+        assert!(resume_watch(&mut w));
+        assert!(!w.talking_paused);
+        assert!(!resume_watch(&mut w));
     }
 
     #[test]
@@ -844,7 +921,12 @@ fn spawn_levels(
     tracks: &[LiveTrack],
 ) -> (Arc<AtomicBool>, JoinHandle<()>) {
     let stop = Arc::new(AtomicBool::new(false));
-    type Watched = (Arc<Level>, Arc<AtomicBool>, Arc<Mutex<SilenceWatch>>);
+    type Watched = (
+        Arc<Level>,
+        Arc<AtomicBool>,
+        Arc<Mutex<SilenceWatch>>,
+        Arc<Level>,
+    );
     // A track with no source (meeting audio turned off) has no meter and is not watched.
     let find = |kind: &str| -> Option<Watched> {
         tracks
@@ -858,6 +940,7 @@ fn spawn_levels(
                         .map(|c| c.failed.clone())
                         .unwrap_or_default(),
                     t.watch.clone(),
+                    t.writer.heard.clone(),
                 )
             })
     };
@@ -868,33 +951,53 @@ fn spawn_levels(
         .spawn(move || {
             let watched = |t: &Option<Watched>| {
                 t.as_ref()
-                    .is_some_and(|(_, _, w)| w.lock().unwrap_or_else(|e| e.into_inner()).alerted)
+                    .is_some_and(|(_, _, w, _)| w.lock().unwrap_or_else(|e| e.into_inner()).alerted)
             };
             // A watch may already be alerted (the meter thread restarts on every switch).
             let initial = Silence {
                 mic: watched(&mic),
                 system: watched(&system),
+                talking_paused: mic.as_ref().is_some_and(|(_, _, w, _)| {
+                    w.lock().unwrap_or_else(|e| e.into_inner()).talking_paused
+                }),
             };
             let mut silence = initial;
-            crate::pill::set_alert(&app, silence.mic || silence.system);
+            let alerting = |s: &Silence| s.mic || s.system || s.talking_paused;
+            crate::pill::set_alert(&app, alerting(&silence));
             while !stop_t.load(Ordering::Acquire) {
                 let now = clock.elapsed();
                 let levels = Levels {
-                    mic: mic.as_ref().map(|(l, _, _)| l.get()),
-                    system: system.as_ref().map(|(l, _, _)| l.get()),
+                    mic: mic.as_ref().map(|(l, _, _, _)| l.get()),
+                    system: system.as_ref().map(|(l, _, _, _)| l.get()),
                     elapsed_ms: now.as_millis() as u64,
                     mic_failed: mic
                         .as_ref()
-                        .is_some_and(|(_, f, _)| f.load(Ordering::Relaxed)),
+                        .is_some_and(|(_, f, _, _)| f.load(Ordering::Relaxed)),
                     system_failed: system
                         .as_ref()
-                        .is_some_and(|(_, f, _)| f.load(Ordering::Relaxed)),
+                        .is_some_and(|(_, f, _, _)| f.load(Ordering::Relaxed)),
                 };
                 let _ = app.emit(EVENT_LEVELS, &levels);
-                if !clock.is_paused() {
-                    let mut changed = false;
+                let mut changed = false;
+                if clock.is_paused() {
+                    // Paused: nothing is kept, but someone talking may have forgotten to resume.
+                    if let Some((_, _, watch, heard)) = &mic {
+                        let mut w = watch.lock().unwrap_or_else(|e| e.into_inner());
+                        if update_paused_watch(&mut w, heard.get(), LEVELS_INTERVAL) {
+                            silence.talking_paused = true;
+                            changed = true;
+                        }
+                    }
+                } else {
+                    if let Some((_, _, watch, _)) = &mic {
+                        let mut w = watch.lock().unwrap_or_else(|e| e.into_inner());
+                        if resume_watch(&mut w) {
+                            silence.talking_paused = false;
+                            changed = true;
+                        }
+                    }
                     for (t, flag) in [(&mic, &mut silence.mic), (&system, &mut silence.system)] {
-                        if let Some((level, _, watch)) = t {
+                        if let Some((level, _, watch, _)) = t {
                             let mut w = watch.lock().unwrap_or_else(|e| e.into_inner());
                             if update_watch(&mut w, level.get(), now) {
                                 *flag = w.alerted;
@@ -902,10 +1005,10 @@ fn spawn_levels(
                             }
                         }
                     }
-                    if changed {
-                        crate::pill::set_alert(&app, silence.mic || silence.system);
-                        let _ = app.emit(EVENT_SILENCE, silence);
-                    }
+                }
+                if changed {
+                    crate::pill::set_alert(&app, alerting(&silence));
+                    let _ = app.emit(EVENT_SILENCE, silence);
                 }
                 std::thread::sleep(LEVELS_INTERVAL);
             }

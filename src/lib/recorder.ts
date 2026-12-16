@@ -28,6 +28,8 @@ export interface RecorderState {
 export interface Silence {
   mic: boolean;
   system: boolean;
+  /** Someone is talking into the mic while the recording is paused. */
+  talkingPaused: boolean;
 }
 
 export interface Levels {
@@ -123,7 +125,7 @@ const IDLE: RecorderState = {
   micDevice: null,
   system: null,
   warnings: [],
-  silence: { mic: false, system: false },
+  silence: { mic: false, system: false, talkingPaused: false },
 };
 
 /** Live recorder state, kept in sync with backend events. */
@@ -160,6 +162,7 @@ export function useSilence() {
 
 /** What to tell the user about silent tracks, or null. `short` fits the floating pill. */
 export function silenceMessage(s: Silence, short = false): string | null {
+  if (s.talkingPaused) return short ? "Paused, but you're talking" : "You're talking, but the recording is paused";
   if (s.mic && s.system) return short ? "Mic and meeting silent" : "No sound from your mic or the meeting yet";
   if (s.mic) return short ? "Mic is silent" : "No sound from your mic yet";
   if (s.system) return short ? "Meeting is silent" : "No sound from the meeting yet";

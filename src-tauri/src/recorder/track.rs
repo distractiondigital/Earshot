@@ -264,6 +264,8 @@ pub struct TrackWriter {
     stop: Arc<AtomicBool>,
     join: Option<JoinHandle<io::Result<u64>>>,
     pub level: Arc<Level>,
+    /// What the source hears, also while paused (when `level` reads 0 and nothing is kept).
+    pub heard: Arc<Level>,
     /// Samples dropped because the ring buffer was full (writer too slow).
     pub overflow: Arc<AtomicU64>,
     pub sample_rate: u32,
@@ -287,8 +289,10 @@ impl TrackWriter {
         let channels = flac.channels();
         let stop = Arc::new(AtomicBool::new(false));
         let level = Arc::new(Level::default());
+        let heard = Arc::new(Level::default());
         let next_input: PendingInput = Arc::default();
         let (stop_t, level_t, next_t) = (stop.clone(), level.clone(), next_input.clone());
+        let heard_t = heard.clone();
         let ch = usize::from(channels);
         let rate = f64::from(sample_rate);
         let mut input = Input::new(consumer, in_channels, sample_rate, ch, sample_rate);
@@ -330,7 +334,9 @@ impl TrackWriter {
                     } else {
                         (sum_sq / scratch.len() as f32).sqrt()
                     };
-                    level_t.set(if paused { 0.0 } else { meter_value(rms) });
+                    let value = meter_value(rms);
+                    heard_t.set(value);
+                    level_t.set(if paused { 0.0 } else { value });
 
                     if !paused {
                         // Pad silence if this track has fallen behind the meeting clock.
@@ -362,6 +368,7 @@ impl TrackWriter {
             stop,
             join: Some(join),
             level,
+            heard,
             overflow,
             sample_rate,
             channels,

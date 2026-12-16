@@ -12,7 +12,8 @@ export function Pill() {
   const paused = state.status === "paused";
   const elapsed = levels?.elapsedMs ?? state.elapsedMs;
   // The window grows (natively) to fit this row while a track is silent.
-  const alert = silenceMessage(useSilence(), true);
+  const silence = useSilence();
+  const alert = silenceMessage(silence, true);
 
   useEffect(() => {
     document.documentElement.classList.add("pill");
@@ -71,16 +72,20 @@ export function Pill() {
         role="alert"
         className="alert-glow flex h-8 w-full items-center gap-2 rounded-full border border-amber-500/60 pr-1 pl-3 text-xs text-foreground shadow-sm select-none"
       >
-        <MicOff aria-hidden className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+        {silence.talkingPaused ? (
+          <Pause aria-hidden className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+        ) : (
+          <MicOff aria-hidden className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+        )}
         <span data-tauri-drag-region className="flex-1 truncate">
           {alert}
         </span>
         <button
           type="button"
-          onClick={() => recorder.showRecorder()}
+          onClick={() => (silence.talkingPaused ? recorder.pause(false) : recorder.showRecorder())}
           className="rounded-full px-2.5 py-1 font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
         >
-          Change
+          {silence.talkingPaused ? "Resume" : "Change"}
         </button>
       </div>
     )}
