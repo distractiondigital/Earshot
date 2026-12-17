@@ -6,6 +6,10 @@
 
 - While a recording is paused, talking into the mic brings up a reminder that the recording is paused, with a Resume button, in the floating recorder and the meeting list.
 
+### Fixed
+
+- The Claude Desktop connection now works with newer Windows versions of Claude Desktop, which keep their settings in a different folder. Earshot also updates the setting each time it starts while the connection is on, so turning it off and on again isn't needed.
+
 ## 1.4.0
 
 ### Added

@@ -52,7 +52,22 @@ impl Bridge {
             .flatten()
             .as_deref()
             == Some("true");
-        if on && let Err(e) = app.state::<Bridge>().start(app) {
+        if !on {
+            return;
+        }
+        // Claude Desktop may have moved its settings, or Earshot may have moved, since the
+        // connection was turned on, so the entry is written again where it belongs now.
+        match server_entry(app) {
+            Ok(entry) => {
+                for p in config_paths() {
+                    if let Err(e) = update_config(&p, Some(entry.clone())) {
+                        log::warn!("couldn't update {}: {e}", p.display());
+                    }
+                }
+            }
+            Err(e) => log::warn!("Claude connection unavailable: {e}"),
+        }
+        if let Err(e) = app.state::<Bridge>().start(app) {
             log::warn!("Claude connection unavailable: {e}");
         }
     }
@@ -386,43 +401,68 @@ pub fn model_name(id: &str) -> String {
 // ---------------------------------------------------------------------------------------------
 // Claude Desktop's config.
 
-/// Claude Desktop's config files to update. On Windows the Microsoft Store version reads a copy
-/// in its package folder first, so that one is updated too when it exists.
+/// Claude Desktop's config files to update.
 fn config_paths() -> Vec<PathBuf> {
     // Test builds can point at a scratch file instead of the real Claude Desktop settings.
     #[cfg(debug_assertions)]
     if let Some(p) = std::env::var_os("EARSHOT_CLAUDE_CONFIG") {
         return vec![PathBuf::from(p)];
     }
+    #[allow(unused_mut)]
     let mut paths = Vec::new();
     #[cfg(windows)]
-    {
-        if let Some(local) = std::env::var_os("LOCALAPPDATA")
-            && let Ok(entries) = std::fs::read_dir(Path::new(&local).join("Packages"))
-        {
-            for e in entries.flatten() {
-                if e.file_name().to_string_lossy().starts_with("Claude_") {
-                    let p = e
-                        .path()
-                        .join("LocalCache/Roaming/Claude/claude_desktop_config.json");
-                    if p.is_file() {
-                        paths.push(p);
-                    }
-                }
-            }
-        }
-        if let Some(roaming) = std::env::var_os("APPDATA") {
-            let p = Path::new(&roaming).join("Claude/claude_desktop_config.json");
-            if p.is_file() || paths.is_empty() {
-                paths.push(p);
-            }
-        }
+    if let (Some(local), Some(roaming)) = (
+        std::env::var_os("LOCALAPPDATA"),
+        std::env::var_os("APPDATA"),
+    ) {
+        paths = windows_config_paths(Path::new(&local), Path::new(&roaming));
     }
     #[cfg(target_os = "macos")]
     if let Some(home) = std::env::var_os("HOME") {
         paths.push(
             Path::new(&home).join("Library/Application Support/Claude/claude_desktop_config.json"),
         );
+    }
+    paths
+}
+
+/// Where Claude Desktop reads its config on Windows, given `%LOCALAPPDATA%` and `%APPDATA%`:
+/// - Newer versions keep their data in `%LOCALAPPDATA%\Claude-Data\claude_<package>\`.
+/// - Older Microsoft Store versions read a copy in their package folder first.
+/// - Others read `%APPDATA%\Claude\`, which is used when nothing else is found.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_config_paths(local: &Path, roaming: &Path) -> Vec<PathBuf> {
+    const FILE: &str = "claude_desktop_config.json";
+    let dirs_starting = |dir: PathBuf, prefix: &str| -> Vec<PathBuf> {
+        let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .to_lowercase()
+                    .starts_with(prefix)
+                    && e.path().is_dir()
+            })
+            .map(|e| e.path())
+            .collect();
+        found.sort();
+        found
+    };
+    let mut paths: Vec<PathBuf> = dirs_starting(local.join("Claude-Data"), "claude_")
+        .into_iter()
+        .map(|d| d.join(FILE))
+        .collect();
+    paths.extend(
+        dirs_starting(local.join("Packages"), "claude_")
+            .into_iter()
+            .map(|d| d.join("LocalCache/Roaming/Claude").join(FILE))
+            .filter(|p| p.is_file()),
+    );
+    let old = roaming.join("Claude").join(FILE);
+    if old.is_file() || paths.is_empty() {
+        paths.push(old);
     }
     paths
 }
@@ -729,6 +769,34 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn finds_every_windows_config_claude_reads() {
+        let d = temp("winpaths");
+        let (local, roaming) = (d.join("Local"), d.join("Roaming"));
+        let old = roaming.join("Claude/claude_desktop_config.json");
+        // Nothing installed yet: the classic location.
+        assert_eq!(windows_config_paths(&local, &roaming), vec![old.clone()]);
+
+        // Newer Claude Desktop keeps its data under Claude-Data, even before a config exists.
+        let data = local.join("Claude-Data/claude_pzs8sxrjxfjjc");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::create_dir_all(local.join("Claude-Data/unrelated")).unwrap();
+        let new = data.join("claude_desktop_config.json");
+        assert_eq!(windows_config_paths(&local, &roaming), vec![new.clone()]);
+
+        // An older Store copy and the classic file are kept up to date when they exist.
+        let store = local.join("Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude");
+        std::fs::create_dir_all(&store).unwrap();
+        std::fs::write(store.join("claude_desktop_config.json"), "{}").unwrap();
+        std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+        std::fs::write(&old, "{}").unwrap();
+        assert_eq!(
+            windows_config_paths(&local, &roaming),
+            vec![new, store.join("claude_desktop_config.json"), old]
+        );
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
