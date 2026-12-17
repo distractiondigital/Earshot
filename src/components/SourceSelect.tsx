@@ -23,10 +23,16 @@ export function MicSelect({
   const mics = sources?.inputDevices ?? [];
   return (
     <Select value={value} onValueChange={onChange} onOpenChange={(o) => o && onOpen?.()}>
-      <SelectTrigger className={className} aria-label="Microphone">
+      <SelectTrigger
+        className={className}
+        aria-label="Microphone"
+        title={value === DEFAULT_MIC ? "Default microphone" : (mics.find((d) => d.id === value)?.name ?? "Saved microphone")}
+      >
         <span className="flex min-w-0 items-center gap-2">
           <Mic aria-hidden className="text-muted-foreground" />
-          <SelectValue />
+          <span className="min-w-0 truncate">
+            <SelectValue />
+          </span>
         </span>
       </SelectTrigger>
       <SelectContent position="popper" align="start">
@@ -123,10 +129,16 @@ export function SourceSelect({
 
   return (
     <Select value={current} onValueChange={(k) => onChange(fromKey(k))} onOpenChange={(o) => o && onOpen?.()}>
-      <SelectTrigger className={className} aria-label="Meeting audio source">
+      <SelectTrigger
+        className={className}
+        aria-label="Meeting audio source"
+        title={value.kind === "all" ? "Default system audio" : value.kind === "none" ? "Microphone only" : value.name}
+      >
         <span className="flex min-w-0 items-center gap-2">
           {icon && <Volume2 aria-hidden className="text-muted-foreground" />}
-          <SelectValue />
+          <span className="min-w-0 truncate">
+            <SelectValue />
+          </span>
         </span>
       </SelectTrigger>
       {/* Opens below the button: the lists refresh while open (devices come and go), which would make

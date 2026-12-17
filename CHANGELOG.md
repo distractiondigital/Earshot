@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Long device names in the microphone and meeting audio pickers next to Record are cut short with an ellipsis instead of spilling over the next button. The full name shows on hover.
+
 ## 1.4.1
 
 ### Added
