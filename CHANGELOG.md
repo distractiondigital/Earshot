@@ -1,11 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Fixed
-
-- Long device names in the microphone and meeting audio pickers next to Record are cut short with an ellipsis instead of spilling over the next button. The full name shows on hover.
-
 ## 1.4.1
 
 ### Added
@@ -15,6 +9,7 @@
 ### Fixed
 
 - The Claude Desktop connection now works with newer Windows versions of Claude Desktop, which keep their settings in a different folder. Earshot also updates the setting each time it starts while the connection is on, so turning it off and on again isn't needed.
+- Long device names in the microphone and meeting audio pickers next to Record are cut short with an ellipsis instead of spilling over the next button. The full name shows on hover.
 
 ## 1.4.0
 
